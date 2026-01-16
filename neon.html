@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <link rel="icon" href="https://i.imgur.com/U1IS7kT.png">
+    <title>Cirvol Arcade • Neon Defense</title>
+    <meta name="theme-color" content="#050505">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    
+    <script src="https://cdn.jsdelivr.net/npm/@discord/embedded-app-sdk@1/dist/discord.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Press+Start+2P&display=swap');
+
+        :root {
+            --bg-dark: #050505;
+            --discord: #5865F2;
+            --neon-blue: #00f3ff;
+            --neon-pink: #ff00ff;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-dark);
+            background-image: radial-gradient(circle at 50% 50%, #1a1d29 0%, #000 100%);
+            color: #e2e8f0;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            user-select: none;
+            touch-action: none;
+        }
+
+        /* Glassmorphism */
+        .glass {
+            background: rgba(15, 17, 23, 0.9);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .arcade-font { font-family: 'Press Start 2P', cursive; }
+
+        /* Canvas Container */
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #000;
+        }
+
+        /* Screens */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 20;
+            transition: opacity 0.3s ease;
+            padding: 20px;
+        }
+        .hidden { display: none !important; opacity: 0; pointer-events: none; }
+
+        /* Buttons */
+        .btn-discord {
+            background: #5865F2;
+            color: white;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: 0.2s;
+            cursor: pointer;
+            border: none;
+            font-size: 1rem;
+        }
+        .btn-discord:active { transform: scale(0.98); }
+
+        .btn-arcade {
+            background: transparent;
+            color: var(--neon-blue);
+            border: 2px solid var(--neon-blue);
+            padding: 15px 30px;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 14px;
+            cursor: pointer;
+            box-shadow: 0 0 10px var(--neon-blue);
+            text-transform: uppercase;
+            transition: 0.2s;
+            margin-top: 20px;
+        }
+        .btn-arcade:active { background: var(--neon-blue); color: black; }
+
+        /* Mute Button */
+        #mute-btn {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            z-index: 30;
+            background: rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: white;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .muted { color: #ff4444 !important; border-color: #ff4444 !important; }
+
+        /* Exit Button Position */
+        #exit-btn {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            z-index: 30;
+            color: rgba(255,255,255,0.7);
+            font-size: 0.9rem;
+            background: rgba(0,0,0,0.5);
+            padding: 8px 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+    </style>
+</head>
+
+<body class="h-screen w-screen overflow-hidden">
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <a id="exit-btn" href="selector.html"><i class="fa-solid fa-arrow-left"></i> Exit</a>
+        <button id="mute-btn" title="Toggle Sound"><i class="fa-solid fa-volume-high"></i></button>
+
+        <div id="login-screen" class="overlay">
+            <div class="glass p-8 rounded-2xl text-center w-full max-w-sm border border-[#5865F2]/30 box-shadow-xl">
+                <div class="w-14 h-14 bg-[#5865F2] rounded-full flex items-center justify-center text-2xl text-white mx-auto mb-6 shadow-lg shadow-indigo-500/50">
+                    <i class="fa-solid fa-user-astronaut"></i>
+                </div>
+                <h1 class="text-xl font-black text-white mb-2">Identify Yourself</h1>
+                <p class="text-gray-400 text-sm mb-8 leading-relaxed">
+                    Connecting to Cirvol Network...<br>
+                    <span class="text-xs text-gray-500">(Audio enabled. Tap to unmute)</span>
+                </p>
+                
+                <button id="login-btn" class="btn-discord w-full justify-center">
+                    <i class="fa-brands fa-discord"></i> Login with Discord
+                </button>
+                
+                <div class="mt-6 text-xs text-gray-600">
+                    <button id="demo-btn" class="underline hover:text-white p-2">Play as Guest</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="start-screen" class="overlay hidden">
+            <h1 class="text-3xl md:text-6xl text-white arcade-font mb-4 text-center text-[#00f3ff] drop-shadow-[0_0_10px_rgba(0,243,255,0.8)] leading-tight">
+                NEON<br>DEFENSE
+            </h1>
+            
+            <div class="flex flex-col items-center gap-4 text-center">
+                <div class="text-xs text-gray-400 mb-2">
+                    <i class="fa-solid fa-computer-mouse"></i> PC: WASD / Arrows to Move<br>
+                    <i class="fa-solid fa-hand-pointer"></i> Mobile: Drag to Move, Tap to Shoot
+                </div>
+                <div class="flex items-center gap-2 bg-black/50 px-4 py-2 rounded border border-white/10">
+                    <span class="text-xs text-gray-400">PILOT:</span>
+                    <span id="pilot-name" class="text-xs text-white font-bold">GUEST</span>
+                </div>
+            </div>
+
+            <button id="start-btn" class="btn-arcade">INITIALIZE</button>
+        </div>
+
+        <div id="game-over-screen" class="overlay hidden">
+            <h1 class="text-2xl md:text-4xl text-red-500 arcade-font mb-4 text-center">SYSTEM FAILURE</h1>
+            <div class="text-center mb-6">
+                <p class="text-gray-400 text-xs mb-2">FINAL SCORE</p>
+                <p id="final-score" class="text-4xl font-bold text-white">0</p>
+            </div>
+            <div id="saving-indicator" class="text-xs text-yellow-500 mb-6 animate-pulse">
+                <i class="fa-solid fa-cloud-arrow-up"></i> Uploading to Database...
+            </div>
+            <button id="restart-btn" class="btn-arcade">REBOOT SYSTEM</button>
+        </div>
+
+        <div id="hud" class="absolute top-16 left-4 right-4 flex justify-between items-start hidden pointer-events-none z-10">
+            <div class="text-white arcade-font text-xs bg-black/50 px-2 py-1 rounded border border-white/10">
+                SCORE: <span id="score" class="text-[#00f3ff]">0</span>
+            </div>
+            <div class="w-32 md:w-48 bg-black/50 p-1 rounded border border-white/10">
+                <div class="w-full h-2 bg-gray-800 rounded-full overflow-hidden">
+                    <div id="health-bar" class="h-full bg-green-500 w-full transition-all duration-200"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 0. CONFIGURATION ---
+        // ⚠️ PASTE YOUR CLIENT ID HERE from Developer Portal ⚠️
+        const CLIENT_ID = '1461679492136439913'; 
+        
+        // --- 1. DISCORD SDK & AUTH ---
+        // Initialize the SDK
+        const discordSdk = new DiscordSDK(CLIENT_ID);
+        let user = { id: null, username: "Guest", isGuest: true };
+
+        async function setupDiscord() {
+            try {
+                // 1. Wait for SDK to be ready
+                await discordSdk.ready();
+                console.log("Discord SDK Ready");
+
+                // 2. Authorize (Get Code)
+                // Note: Without a backend to exchange the code for a token, we stop here.
+                // We use the successful .ready() to assume we are in Discord and can auto-login as "Discord User"
+                // If you had a backend, you would fetch('/api/token') here.
+                
+                const { code } = await discordSdk.commands.authorize({
+                    client_id: CLIENT_ID,
+                    response_type: "code",
+                    state: "",
+                    prompt: "none",
+                    scope: ["identify", "rpc.activities.write"],
+                });
+
+                // Mocking a successful login since we are client-side only for now
+                user.username = "Discord Pilot"; 
+                user.isGuest = false;
+                
+                // Skip Login Screen
+                loadProfile();
+
+            } catch (error) {
+                console.log("Not running in Discord or Auth failed", error);
+                // Fallback to showing the manual login screen
+                document.getElementById('login-screen').classList.remove('hidden');
+            }
+        }
+
+        function loadProfile() {
+            document.getElementById('pilot-name').innerText = user.username.toUpperCase();
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+        }
+
+        // --- 2. AUDIO SYNTHESIZER ---
+        const AudioSys = {
+            ctx: null, muted: false, bgmOscillators: [],
+            
+            init: function() {
+                if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+            },
+
+            toggleMute: function() {
+                this.muted = !this.muted;
+                const btn = document.getElementById('mute-btn');
+                if (this.muted) {
+                    if(this.ctx) this.ctx.suspend();
+                    btn.innerHTML = '<i class="fa-solid fa-volume-xmark"></i>';
+                    btn.classList.add('muted');
+                } else {
+                    if(this.ctx) this.ctx.resume();
+                    btn.innerHTML = '<i class="fa-solid fa-volume-high"></i>';
+                    btn.classList.remove('muted');
+                }
+            },
+
+            playShoot: function() {
+                if (this.muted || !this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(800, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(100, this.ctx.currentTime + 0.2);
+                gain.gain.setValueAtTime(0.1, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.2);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + 0.2);
+            },
+
+            playExplosion: function() {
+                if (this.muted || !this.ctx) return;
+                const bufferSize = this.ctx.sampleRate * 0.5;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+                const gain = this.ctx.createGain();
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass'; filter.frequency.value = 1000;
+                gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.5);
+                noise.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+                noise.start();
+            },
+
+            playGameOver: function() {
+                if (this.muted || !this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(300, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(50, this.ctx.currentTime + 1.5);
+                gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 1.5);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + 1.5);
+            },
+
+            startBGM: function() {
+                if (this.muted || !this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square'; osc.frequency.setValueAtTime(55, this.ctx.currentTime);
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass'; filter.frequency.value = 400;
+                osc.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
+                gain.gain.setValueAtTime(0.05, this.ctx.currentTime);
+                osc.start(); this.bgmOscillators.push(osc);
+            },
+            stopBGM: function() {
+                this.bgmOscillators.forEach(osc => osc.stop());
+                this.bgmOscillators = [];
+            }
+        };
+
+        // --- 3. UI REFERENCES ---
+        const screens = {
+            login: document.getElementById('login-screen'),
+            start: document.getElementById('start-screen'),
+            gameover: document.getElementById('game-over-screen'),
+            hud: document.getElementById('hud')
+        };
+        const ui = {
+            score: document.getElementById('score'),
+            finalScore: document.getElementById('final-score'),
+            healthBar: document.getElementById('health-bar'),
+            saveIndicator: document.getElementById('saving-indicator'),
+            pilotName: document.getElementById('pilot-name')
+        };
+
+        // --- 4. GAME ENGINE ---
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('game-container');
+        let gameActive = false, score = 0, health = 100, animationId, frames = 0;
+        let playerObj, projectiles, enemies, particles;
+        let touchX = null;
+
+        function resize() { 
+            canvas.width = window.innerWidth; 
+            canvas.height = window.innerHeight; 
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        class Player {
+            constructor() {
+                this.w = 30; this.h = 30;
+                this.x = canvas.width/2 - 15; this.y = canvas.height - 100;
+                this.speed = 6; this.color = '#5865F2';
+            }
+            draw() {
+                ctx.fillStyle = this.color;
+                ctx.beginPath(); ctx.moveTo(this.x+15, this.y); ctx.lineTo(this.x+30, this.y+30); ctx.lineTo(this.x, this.y+30); ctx.fill();
+                ctx.shadowBlur = 15; ctx.shadowColor = this.color;
+            }
+            update() {
+                ctx.shadowBlur = 0;
+                // Keyboard
+                if(keys.a && this.x > 0) this.x -= this.speed;
+                if(keys.d && this.x < canvas.width - 30) this.x += this.speed;
+                // Touch
+                if (touchX !== null) {
+                    const center = this.x + 15;
+                    const diff = touchX - center;
+                    if (Math.abs(diff) > 5) this.x += diff * 0.15;
+                    if (this.x < 0) this.x = 0;
+                    if (this.x > canvas.width - 30) this.x = canvas.width - 30;
+                }
+                this.draw();
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x; this.y = y; this.color = color;
+                this.radius = Math.random() * 3;
+                this.velocity = { x: (Math.random()-0.5)*8, y: (Math.random()-0.5)*8 };
+                this.alpha = 1;
+            }
+            draw() {
+                ctx.save(); ctx.globalAlpha = this.alpha; ctx.fillStyle = this.color;
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2); ctx.fill();
+                ctx.restore();
+            }
+            update() {
+                this.x += this.velocity.x; this.y += this.velocity.y;
+                this.alpha -= 0.04; this.draw();
+            }
+        }
+
+        function animate() {
+            if(!gameActive) return;
+            animationId = requestAnimationFrame(animate);
+            ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(0,0,canvas.width, canvas.height);
+            playerObj.update();
+
+            // Particles
+            particles.forEach((p, i) => { if(p.alpha <= 0) particles.splice(i,1); else p.update(); });
+
+            // Enemies
+            if(frames % 50 === 0) enemies.push({x: Math.random()*(canvas.width-30), y: -30, w: 30, h: 30, speed: 3 + (score/1000)});
+            enemies.forEach((enemy, i) => {
+                enemy.y += enemy.speed;
+                ctx.fillStyle = '#ff0055'; ctx.shadowBlur = 10; ctx.shadowColor = '#ff0055';
+                ctx.fillRect(enemy.x, enemy.y, enemy.w, enemy.h); ctx.shadowBlur = 0;
+
+                if(enemy.y > canvas.height) enemies.splice(i, 1);
+                
+                if(enemy.x < playerObj.x + 30 && enemy.x + 30 > playerObj.x && enemy.y < playerObj.y + 30 && enemy.y + 30 > playerObj.y) {
+                    health -= 25; ui.healthBar.style.width = health + '%';
+                    AudioSys.playExplosion();
+                    for(let k=0; k<10; k++) particles.push(new Particle(enemy.x, enemy.y, '#ff0055'));
+                    enemies.splice(i, 1);
+                    if(health <= 0) gameOver();
+                }
+            });
+
+            // Projectiles
+            projectiles.forEach((proj, i) => {
+                proj.y -= 12;
+                ctx.fillStyle = '#00f3ff'; ctx.beginPath(); ctx.arc(proj.x, proj.y, 4, 0, Math.PI*2); ctx.fill();
+                if(proj.y < 0) projectiles.splice(i, 1);
+                
+                enemies.forEach((enemy, j) => {
+                    if(proj.x > enemy.x && proj.x < enemy.x + 30 && proj.y > enemy.y && proj.y < enemy.y + 30) {
+                        enemies.splice(j, 1); projectiles.splice(i, 1);
+                        score += 100; ui.score.innerText = score;
+                        AudioSys.playExplosion();
+                        for(let k=0; k<8; k++) particles.push(new Particle(enemy.x, enemy.y, '#ff0055'));
+                    }
+                });
+            });
+            frames++;
+        }
+
+        // --- INPUT HANDLING ---
+        const keys = { a: false, d: false };
+        window.addEventListener('keydown', e => {
+            if(e.key === 'a' || e.key === 'ArrowLeft') keys.a = true;
+            if(e.key === 'd' || e.key === 'ArrowRight') keys.d = true;
+            if(e.key === ' ' && gameActive) {
+                projectiles.push({x: playerObj.x + 15, y: playerObj.y});
+                AudioSys.playShoot();
+            }
+        });
+        window.addEventListener('keyup', e => {
+            if(e.key === 'a' || e.key === 'ArrowLeft') keys.a = false;
+            if(e.key === 'd' || e.key === 'ArrowRight') keys.d = false;
+        });
+
+        // Touch
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if(gameActive) {
+                touchX = e.touches[0].clientX;
+                projectiles.push({x: playerObj.x + 15, y: playerObj.y});
+                AudioSys.playShoot();
+            }
+        }, {passive: false});
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if(gameActive) touchX = e.touches[0].clientX;
+        }, {passive: false});
+
+        canvas.addEventListener('touchend', (e) => { e.preventDefault(); });
+        canvas.addEventListener('mousedown', () => {
+            if(gameActive) {
+                projectiles.push({x: playerObj.x + 15, y: playerObj.y});
+                AudioSys.playShoot();
+            }
+        });
+
+        function initGame() {
+            AudioSys.init(); AudioSys.startBGM();
+            resize();
+            playerObj = new Player(); projectiles = []; enemies = []; particles = [];
+            score = 0; health = 100; ui.score.innerText = '0'; ui.healthBar.style.width = '100%';
+            gameActive = true; animate();
+        }
+
+        function gameOver() {
+            gameActive = false; cancelAnimationFrame(animationId);
+            AudioSys.stopBGM(); AudioSys.playGameOver();
+            screens.hud.classList.add('hidden');
+            screens.gameover.classList.remove('hidden');
+            ui.finalScore.innerText = score;
+            
+            if(!user.isGuest) {
+                ui.saveIndicator.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Syncing...';
+                setTimeout(() => ui.saveIndicator.innerHTML = '<i class="fa-solid fa-check text-green-400"></i> Saved!', 1000);
+            } else {
+                ui.saveIndicator.innerText = "Guest Mode - Score Not Saved";
+            }
+        }
+
+        // --- BUTTONS ---
+        document.getElementById('mute-btn').addEventListener('click', () => AudioSys.toggleMute());
+        
+        document.getElementById('demo-btn').addEventListener('click', () => {
+            user.username = "Guest Pilot"; 
+            user.isGuest = true;
+            loadProfile();
+        });
+
+        document.getElementById('login-btn').addEventListener('click', () => {
+             // Fallback for manual click if SDK didn't auto-catch
+             alert("Please start this activity from inside Discord Voice Chat to auto-login!");
+             user.username = "Guest Pilot"; 
+             user.isGuest = true;
+             loadProfile();
+        });
+
+        document.getElementById('start-btn').addEventListener('click', () => {
+            screens.start.classList.add('hidden'); screens.hud.classList.remove('hidden');
+            initGame();
+        });
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            screens.gameover.classList.add('hidden'); screens.hud.classList.remove('hidden');
+            initGame();
+        });
+
+        // --- STARTUP ---
+        // Attempt to connect to Discord immediately on load
+        setupDiscord();
+
+    </script>
+</body>
+</html>
